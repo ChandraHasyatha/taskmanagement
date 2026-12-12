@@ -1,4 +1,6 @@
+
 package com.growfin.taskmanager.controller;
+
 import tools.jackson.databind.ObjectMapper;
 import com.growfin.taskmanager.dto.TaskRequest;
 import com.growfin.taskmanager.dto.TaskResponse;
@@ -8,7 +10,6 @@ import com.growfin.taskmanager.model.TaskStatus;
 import com.growfin.taskmanager.service.TaskService;
 
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -17,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -74,43 +75,43 @@ class TaskControllerTest {
 
     @Test
     void shouldGetTasksWithoutFilters() throws Exception {
-        when(taskService.searchTasks(null, null))
+        when(taskService.searchTasks(null, null, "id", "asc"))
                 .thenReturn(List.of(sampleResponse()));
 
         mockMvc.perform(get("/api/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].title").value("Learn Java"));
 
-        verify(taskService).searchTasks(null, null);
+        verify(taskService).searchTasks(null, null, "id", "asc");
     }
 
     @Test
     void shouldGetTasksByStatus() throws Exception {
-        when(taskService.searchTasks(TaskStatus.TODO, null))
+        when(taskService.searchTasks(TaskStatus.TODO, null, "id", "asc"))
                 .thenReturn(List.of(sampleResponse()));
 
         mockMvc.perform(get("/api/tasks")
                         .param("status", "TODO"))
                 .andExpect(status().isOk());
 
-        verify(taskService).searchTasks(TaskStatus.TODO, null);
+        verify(taskService).searchTasks(TaskStatus.TODO, null, "id", "asc");
     }
 
     @Test
     void shouldGetTasksByUserId() throws Exception {
-        when(taskService.searchTasks(null, 1))
+        when(taskService.searchTasks(null, 1, "id", "asc"))
                 .thenReturn(List.of(sampleResponse()));
 
         mockMvc.perform(get("/api/tasks")
                         .param("userId", "1"))
                 .andExpect(status().isOk());
 
-        verify(taskService).searchTasks(null, 1);
+        verify(taskService).searchTasks(null, 1, "id", "asc");
     }
 
     @Test
     void shouldGetTasksByUserIdAndStatus() throws Exception {
-        when(taskService.searchTasks(TaskStatus.TODO, 1))
+        when(taskService.searchTasks(TaskStatus.TODO, 1, "id", "asc"))
                 .thenReturn(List.of(sampleResponse()));
 
         mockMvc.perform(get("/api/tasks")
@@ -118,12 +119,26 @@ class TaskControllerTest {
                         .param("userId", "1"))
                 .andExpect(status().isOk());
 
-        verify(taskService).searchTasks(TaskStatus.TODO, 1);
+        verify(taskService).searchTasks(TaskStatus.TODO, 1, "id", "asc");
+    }
+
+    @Test
+    void shouldGetTasksWithCustomSorting() throws Exception {
+        when(taskService.searchTasks(null, null, "title", "desc"))
+                .thenReturn(List.of(sampleResponse()));
+
+        mockMvc.perform(get("/api/tasks")
+                        .param("sortBy", "title")
+                        .param("direction", "desc"))
+                .andExpect(status().isOk());
+
+        verify(taskService).searchTasks(null, null, "title", "desc");
     }
 
     @Test
     void shouldGetTaskById() throws Exception {
-        when(taskService.getTaskById(1)).thenReturn(sampleResponse());
+        when(taskService.getTaskById(1))
+                .thenReturn(sampleResponse());
 
         mockMvc.perform(get("/api/tasks/1"))
                 .andExpect(status().isOk())

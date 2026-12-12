@@ -8,8 +8,10 @@ import com.growfin.taskmanager.model.Task;
 import com.growfin.taskmanager.model.TaskStatus;
 import com.growfin.taskmanager.model.User;
 import com.growfin.taskmanager.repository.TaskRepository;
-
 import com.growfin.taskmanager.repository.UserRepository;
+import com.growfin.taskmanager.strategy.TaskSortStrategy;
+import com.growfin.taskmanager.strategy.TaskSortStrategyFactory;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +39,12 @@ class TaskServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private TaskSortStrategyFactory sortStrategyFactory;
+
+    @Mock
+    private TaskSortStrategy taskSortStrategy;
+
     private TaskMapper taskMapper;
     private TaskService taskService;
 
@@ -45,13 +53,13 @@ class TaskServiceTest {
 
     @BeforeEach
     void setUp() {
-
         taskMapper = new TaskMapper();
 
         taskService = new TaskService(
                 taskRepository,
                 userRepository,
-                taskMapper
+                taskMapper,
+                sortStrategyFactory
         );
 
         user = new User("Arun", "arun@example.com");
@@ -69,9 +77,16 @@ class TaskServiceTest {
         task.setId(1);
     }
 
+    private void mockDefaultSorting() {
+        when(sortStrategyFactory.getStrategy("id"))
+                .thenReturn(taskSortStrategy);
+
+        when(taskSortStrategy.getSort("asc"))
+                .thenReturn(Sort.by("id"));
+    }
+
     @Test
     void shouldCreateTask() {
-
         TaskRequest request = new TaskRequest(
                 " Learn Java ",
                 "Practice Java",
@@ -103,7 +118,6 @@ class TaskServiceTest {
 
     @Test
     void shouldCreateTaskWithProvidedStatus() {
-
         TaskRequest request = new TaskRequest(
                 "Learn Java",
                 "Practice Java",
@@ -130,7 +144,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenCreatingTaskForUnknownUser() {
-
         TaskRequest request = new TaskRequest(
                 "Learn Java",
                 "Practice Java",
@@ -154,7 +167,6 @@ class TaskServiceTest {
 
     @Test
     void shouldGetAllTasks() {
-
         when(taskRepository.findAll(Sort.by("id")))
                 .thenReturn(List.of(task));
 
@@ -166,7 +178,6 @@ class TaskServiceTest {
 
     @Test
     void shouldGetTaskById() {
-
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -178,7 +189,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenTaskDoesNotExist() {
-
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -190,7 +200,6 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTask() {
-
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Updated description",
@@ -218,7 +227,6 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTaskWithoutChangingExistingStatus() {
-
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Updated description",
@@ -248,7 +256,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingUnknownTask() {
-
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Description",
@@ -269,7 +276,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingTaskWithUnknownUser() {
-
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Description",
@@ -293,7 +299,6 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTaskStatus() {
-
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -308,7 +313,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingStatusOfUnknownTask() {
-
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -320,7 +324,6 @@ class TaskServiceTest {
 
     @Test
     void shouldDeleteTask() {
-
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -331,7 +334,6 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenDeletingUnknownTask() {
-
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -346,6 +348,7 @@ class TaskServiceTest {
 
     @Test
     void shouldSearchTasksWithoutFilters() {
+        mockDefaultSorting();
 
         when(taskRepository.findAll(
                 any(Specification.class),
@@ -353,7 +356,7 @@ class TaskServiceTest {
         )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
-                taskService.searchTasks(null, null);
+                taskService.searchTasks(null, null, "id", "asc");
 
         assertEquals(1, result.size());
 
@@ -365,6 +368,7 @@ class TaskServiceTest {
 
     @Test
     void shouldSearchTasksByStatus() {
+        mockDefaultSorting();
 
         when(taskRepository.findAll(
                 any(Specification.class),
@@ -372,7 +376,7 @@ class TaskServiceTest {
         )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
-                taskService.searchTasks(TaskStatus.TODO, null);
+                taskService.searchTasks(TaskStatus.TODO, null, "id", "asc");
 
         assertEquals(1, result.size());
 
@@ -384,6 +388,7 @@ class TaskServiceTest {
 
     @Test
     void shouldSearchTasksByUserId() {
+        mockDefaultSorting();
 
         when(userRepository.existsById(1))
                 .thenReturn(true);
@@ -394,7 +399,7 @@ class TaskServiceTest {
         )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
-                taskService.searchTasks(null, 1);
+                taskService.searchTasks(null, 1, "id", "asc");
 
         assertEquals(1, result.size());
 
@@ -408,6 +413,7 @@ class TaskServiceTest {
 
     @Test
     void shouldSearchTasksByUserIdAndStatus() {
+        mockDefaultSorting();
 
         when(userRepository.existsById(1))
                 .thenReturn(true);
@@ -418,7 +424,7 @@ class TaskServiceTest {
         )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
-                taskService.searchTasks(TaskStatus.TODO, 1);
+                taskService.searchTasks(TaskStatus.TODO, 1, "id", "asc");
 
         assertEquals(1, result.size());
 
@@ -432,18 +438,19 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenSearchingByUnknownUser() {
-
         when(userRepository.existsById(99))
                 .thenReturn(false);
 
         assertThrows(
                 ResourceNotFoundException.class,
-                () -> taskService.searchTasks(null, 99)
+                () -> taskService.searchTasks(null, 99, "id", "asc")
         );
 
         verify(taskRepository, never()).findAll(
                 any(Specification.class),
                 any(Sort.class)
         );
+
+        verifyNoInteractions(sortStrategyFactory, taskSortStrategy);
     }
 }

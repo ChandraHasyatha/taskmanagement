@@ -10,6 +10,7 @@ import com.growfin.taskmanager.model.User;
 import com.growfin.taskmanager.repository.TaskRepository;
 import com.growfin.taskmanager.repository.TaskSpecification;
 import com.growfin.taskmanager.repository.UserRepository;
+import com.growfin.taskmanager.strategy.TaskSortStrategyFactory;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,20 +23,21 @@ import java.util.List;
 @Transactional
 public class TaskService {
 
-    private static final Sort BY_ID = Sort.by("id");
-
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
     private final TaskMapper taskMapper;
+    private final TaskSortStrategyFactory sortStrategyFactory;
 
     public TaskService(
             TaskRepository taskRepository,
             UserRepository userRepository,
-            TaskMapper taskMapper) {
+            TaskMapper taskMapper,
+            TaskSortStrategyFactory sortStrategyFactory) {
 
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
         this.taskMapper = taskMapper;
+        this.sortStrategyFactory = sortStrategyFactory;
     }
 
     public TaskResponse createTask(TaskRequest request) {
@@ -62,18 +64,14 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getAllTasks() {
-
         return taskMapper.toResponses(
-                taskRepository.findAll(BY_ID)
+                taskRepository.findAll(Sort.by("id"))
         );
     }
 
     @Transactional(readOnly = true)
     public TaskResponse getTaskById(Integer id) {
-
-        return taskMapper.toResponse(
-                findTaskOrThrow(id)
-        );
+        return taskMapper.toResponse(findTaskOrThrow(id));
     }
 
     public TaskResponse updateTask(Integer id, TaskRequest request) {
@@ -108,7 +106,6 @@ public class TaskService {
     }
 
     public void deleteTask(Integer id) {
-
         Task task = findTaskOrThrow(id);
         taskRepository.delete(task);
     }
@@ -116,7 +113,9 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskResponse> searchTasks(
             TaskStatus status,
-            Integer userId) {
+            Integer userId,
+            String sortBy,
+            String direction) {
 
         Specification<Task> specification =
                 (root, query, criteriaBuilder) ->
@@ -136,16 +135,19 @@ public class TaskService {
             );
         }
 
+        Sort sort = sortStrategyFactory
+                .getStrategy(sortBy)
+                .getSort(direction);
+
         List<Task> result = taskRepository.findAll(
                 specification,
-                BY_ID
+                sort
         );
 
         return taskMapper.toResponses(result);
     }
 
     private Task findTaskOrThrow(Integer id) {
-
         return taskRepository.findById(id)
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Task", id)
@@ -153,7 +155,6 @@ public class TaskService {
     }
 
     private User findUserOrThrow(Integer userId) {
-
         return userRepository.findById(userId)
                 .orElseThrow(
                         () -> new ResourceNotFoundException("User", userId)
@@ -161,7 +162,6 @@ public class TaskService {
     }
 
     private void ensureUserExists(Integer userId) {
-
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User", userId);
         }
