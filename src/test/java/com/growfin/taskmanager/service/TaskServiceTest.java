@@ -8,8 +8,8 @@ import com.growfin.taskmanager.model.Task;
 import com.growfin.taskmanager.model.TaskStatus;
 import com.growfin.taskmanager.model.User;
 import com.growfin.taskmanager.repository.TaskRepository;
-import com.growfin.taskmanager.repository.UserRepository;
 
+import com.growfin.taskmanager.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,12 +18,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,10 +45,9 @@ class TaskServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Use a real mapper because its methods perform actual mapping.
+
         taskMapper = new TaskMapper();
 
-        // Manually inject all three dependencies.
         taskService = new TaskService(
                 taskRepository,
                 userRepository,
@@ -64,11 +65,13 @@ class TaskServiceTest {
                 null,
                 null
         );
+
         task.setId(1);
     }
 
     @Test
     void shouldCreateTask() {
+
         TaskRequest request = new TaskRequest(
                 " Learn Java ",
                 "Practice Java",
@@ -100,6 +103,7 @@ class TaskServiceTest {
 
     @Test
     void shouldCreateTaskWithProvidedStatus() {
+
         TaskRequest request = new TaskRequest(
                 "Learn Java",
                 "Practice Java",
@@ -126,6 +130,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenCreatingTaskForUnknownUser() {
+
         TaskRequest request = new TaskRequest(
                 "Learn Java",
                 "Practice Java",
@@ -143,11 +148,13 @@ class TaskServiceTest {
                 () -> taskService.createTask(request)
         );
 
-        verify(taskRepository, never()).saveAndFlush(any(Task.class));
+        verify(taskRepository, never())
+                .saveAndFlush(any(Task.class));
     }
 
     @Test
     void shouldGetAllTasks() {
+
         when(taskRepository.findAll(Sort.by("id")))
                 .thenReturn(List.of(task));
 
@@ -159,6 +166,7 @@ class TaskServiceTest {
 
     @Test
     void shouldGetTaskById() {
+
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -170,6 +178,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenTaskDoesNotExist() {
+
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -181,6 +190,7 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTask() {
+
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Updated description",
@@ -208,6 +218,7 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTaskWithoutChangingExistingStatus() {
+
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Updated description",
@@ -237,6 +248,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingUnknownTask() {
+
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Description",
@@ -257,6 +269,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingTaskWithUnknownUser() {
+
         TaskRequest request = new TaskRequest(
                 "Updated Java",
                 "Description",
@@ -280,6 +293,7 @@ class TaskServiceTest {
 
     @Test
     void shouldUpdateTaskStatus() {
+
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -294,6 +308,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingStatusOfUnknownTask() {
+
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -305,6 +320,7 @@ class TaskServiceTest {
 
     @Test
     void shouldDeleteTask() {
+
         when(taskRepository.findById(1))
                 .thenReturn(Optional.of(task));
 
@@ -315,6 +331,7 @@ class TaskServiceTest {
 
     @Test
     void shouldThrowExceptionWhenDeletingUnknownTask() {
+
         when(taskRepository.findById(99))
                 .thenReturn(Optional.empty());
 
@@ -323,66 +340,99 @@ class TaskServiceTest {
                 () -> taskService.deleteTask(99)
         );
 
-        verify(taskRepository, never()).delete(any(Task.class));
+        verify(taskRepository, never())
+                .delete(any(Task.class));
     }
 
     @Test
     void shouldSearchTasksWithoutFilters() {
-        when(taskRepository.findAll(Sort.by("id")))
-                .thenReturn(List.of(task));
+
+        when(taskRepository.findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
                 taskService.searchTasks(null, null);
 
         assertEquals(1, result.size());
-        verify(taskRepository).findAll(Sort.by("id"));
+
+        verify(taskRepository).findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        );
     }
 
     @Test
     void shouldSearchTasksByStatus() {
-        when(taskRepository.findByStatus(
-                TaskStatus.TODO, Sort.by("id")))
-                .thenReturn(List.of(task));
+
+        when(taskRepository.findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
                 taskService.searchTasks(TaskStatus.TODO, null);
 
         assertEquals(1, result.size());
-        verify(taskRepository)
-                .findByStatus(TaskStatus.TODO, Sort.by("id"));
+
+        verify(taskRepository).findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        );
     }
 
     @Test
     void shouldSearchTasksByUserId() {
+
         when(userRepository.existsById(1))
                 .thenReturn(true);
 
-        when(taskRepository.findByUser_Id(1, Sort.by("id")))
-                .thenReturn(List.of(task));
+        when(taskRepository.findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
                 taskService.searchTasks(null, 1);
 
         assertEquals(1, result.size());
+
+        verify(userRepository).existsById(1);
+
+        verify(taskRepository).findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        );
     }
 
     @Test
     void shouldSearchTasksByUserIdAndStatus() {
+
         when(userRepository.existsById(1))
                 .thenReturn(true);
 
-        when(taskRepository.findByUser_IdAndStatus(
-                1, TaskStatus.TODO, Sort.by("id")))
-                .thenReturn(List.of(task));
+        when(taskRepository.findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        )).thenReturn(List.of(task));
 
         List<TaskResponse> result =
                 taskService.searchTasks(TaskStatus.TODO, 1);
 
         assertEquals(1, result.size());
+
+        verify(userRepository).existsById(1);
+
+        verify(taskRepository).findAll(
+                any(Specification.class),
+                eq(Sort.by("id"))
+        );
     }
 
     @Test
     void shouldThrowExceptionWhenSearchingByUnknownUser() {
+
         when(userRepository.existsById(99))
                 .thenReturn(false);
 
@@ -391,7 +441,9 @@ class TaskServiceTest {
                 () -> taskService.searchTasks(null, 99)
         );
 
-        verify(taskRepository, never())
-                .findByUser_Id(anyInt(), any(Sort.class));
+        verify(taskRepository, never()).findAll(
+                any(Specification.class),
+                any(Sort.class)
+        );
     }
 }

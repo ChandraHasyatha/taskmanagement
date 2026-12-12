@@ -8,8 +8,11 @@ import com.growfin.taskmanager.model.Task;
 import com.growfin.taskmanager.model.TaskStatus;
 import com.growfin.taskmanager.model.User;
 import com.growfin.taskmanager.repository.TaskRepository;
+import com.growfin.taskmanager.repository.TaskSpecification;
 import com.growfin.taskmanager.repository.UserRepository;
+
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +38,6 @@ public class TaskService {
         this.taskMapper = taskMapper;
     }
 
-    // 1. Create a new task
     public TaskResponse createTask(TaskRequest request) {
 
         User user = findUserOrThrow(request.userId());
@@ -58,7 +60,6 @@ public class TaskService {
         );
     }
 
-    // 2. Get all tasks
     @Transactional(readOnly = true)
     public List<TaskResponse> getAllTasks() {
 
@@ -67,7 +68,6 @@ public class TaskService {
         );
     }
 
-    // 3. Get task by ID
     @Transactional(readOnly = true)
     public TaskResponse getTaskById(Integer id) {
 
@@ -76,7 +76,6 @@ public class TaskService {
         );
     }
 
-    // 4. Update task details
     public TaskResponse updateTask(Integer id, TaskRequest request) {
 
         Task task = findTaskOrThrow(id);
@@ -98,7 +97,6 @@ public class TaskService {
         );
     }
 
-    // 5. Update only task status
     public TaskResponse updateTaskStatus(Integer id, TaskStatus status) {
 
         Task task = findTaskOrThrow(id);
@@ -109,45 +107,43 @@ public class TaskService {
         );
     }
 
-    // 6. Delete task
     public void deleteTask(Integer id) {
 
         Task task = findTaskOrThrow(id);
         taskRepository.delete(task);
     }
 
-    // 7. Search tasks by status and/or user ID
     @Transactional(readOnly = true)
     public List<TaskResponse> searchTasks(
             TaskStatus status,
             Integer userId) {
 
-        List<Task> result;
+        Specification<Task> specification =
+                (root, query, criteriaBuilder) ->
+                        criteriaBuilder.conjunction();
+
+        if (status != null) {
+            specification = specification.and(
+                    TaskSpecification.hasStatus(status)
+            );
+        }
 
         if (userId != null) {
-
             ensureUserExists(userId);
 
-            result = (status != null)
-                    ? taskRepository.findByUser_IdAndStatus(
-                    userId, status, BY_ID)
-                    : taskRepository.findByUser_Id(
-                    userId, BY_ID);
-
-        } else if (status != null) {
-
-            result = taskRepository.findByStatus(
-                    status, BY_ID);
-
-        } else {
-
-            result = taskRepository.findAll(BY_ID);
+            specification = specification.and(
+                    TaskSpecification.belongsToUser(userId)
+            );
         }
+
+        List<Task> result = taskRepository.findAll(
+                specification,
+                BY_ID
+        );
 
         return taskMapper.toResponses(result);
     }
 
-    // 8. Find task or throw exception
     private Task findTaskOrThrow(Integer id) {
 
         return taskRepository.findById(id)
@@ -156,7 +152,6 @@ public class TaskService {
                 );
     }
 
-    // 9. Find user or throw exception
     private User findUserOrThrow(Integer userId) {
 
         return userRepository.findById(userId)
@@ -165,7 +160,6 @@ public class TaskService {
                 );
     }
 
-    // 10. Check whether user exists
     private void ensureUserExists(Integer userId) {
 
         if (!userRepository.existsById(userId)) {
