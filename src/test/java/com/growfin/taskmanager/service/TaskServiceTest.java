@@ -14,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,7 +35,7 @@ class TaskServiceTest {
     @Mock
     private UserRepository userRepository;
 
-    @InjectMocks
+    private TaskMapper taskMapper;
     private TaskService taskService;
 
     private User user;
@@ -44,6 +43,16 @@ class TaskServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Use a real mapper because its methods perform actual mapping.
+        taskMapper = new TaskMapper();
+
+        // Manually inject all three dependencies.
+        taskService = new TaskService(
+                taskRepository,
+                userRepository,
+                taskMapper
+        );
+
         user = new User("Arun", "arun@example.com");
         user.setId(1);
 

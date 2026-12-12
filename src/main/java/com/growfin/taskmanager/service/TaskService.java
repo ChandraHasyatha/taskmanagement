@@ -1,3 +1,4 @@
+
 package com.growfin.taskmanager.service;
 
 import com.growfin.taskmanager.dto.TaskRequest;
@@ -11,7 +12,9 @@ import com.growfin.taskmanager.repository.UserRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
+
 @Service
 @Transactional
 public class TaskService {
@@ -20,19 +23,27 @@ public class TaskService {
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final TaskMapper taskMapper;
 
-    public TaskService(TaskRepository taskRepository,
-                       UserRepository userRepository) {
+    public TaskService(
+            TaskRepository taskRepository,
+            UserRepository userRepository,
+            TaskMapper taskMapper) {
+
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
+        this.taskMapper = taskMapper;
     }
 
     // 1. Create a new task
     public TaskResponse createTask(TaskRequest request) {
+
         User user = findUserOrThrow(request.userId());
+
         TaskStatus status = request.status() != null
                 ? request.status()
                 : TaskStatus.TODO;
+
         Task task = new Task(
                 request.title().trim(),
                 request.description(),
@@ -41,91 +52,124 @@ public class TaskService {
                 request.dueDate(),
                 request.dueTime()
         );
-        return TaskResponse.from(taskRepository.saveAndFlush(task));
+
+        return taskMapper.toResponse(
+                taskRepository.saveAndFlush(task)
+        );
     }
 
     // 2. Get all tasks
     @Transactional(readOnly = true)
     public List<TaskResponse> getAllTasks() {
-        return toResponses(taskRepository.findAll(BY_ID));
+
+        return taskMapper.toResponses(
+                taskRepository.findAll(BY_ID)
+        );
     }
 
     // 3. Get task by ID
     @Transactional(readOnly = true)
     public TaskResponse getTaskById(Integer id) {
-        return TaskResponse.from(findTaskOrThrow(id));
+
+        return taskMapper.toResponse(
+                findTaskOrThrow(id)
+        );
     }
 
     // 4. Update task details
     public TaskResponse updateTask(Integer id, TaskRequest request) {
+
         Task task = findTaskOrThrow(id);
         User user = findUserOrThrow(request.userId());
+
         task.setTitle(request.title().trim());
         task.setDescription(request.description());
         task.setDueDate(request.dueDate());
         task.setDueTime(request.dueTime());
+
         if (request.status() != null) {
             task.setStatus(request.status());
         }
+
         task.setUser(user);
-        // saveAndFlush so updatedAt is set before building the response
-        return TaskResponse.from(taskRepository.saveAndFlush(task));
+
+        return taskMapper.toResponse(
+                taskRepository.saveAndFlush(task)
+        );
     }
 
     // 5. Update only task status
     public TaskResponse updateTaskStatus(Integer id, TaskStatus status) {
+
         Task task = findTaskOrThrow(id);
         task.setStatus(status);
-        return TaskResponse.from(taskRepository.saveAndFlush(task));
+
+        return taskMapper.toResponse(
+                taskRepository.saveAndFlush(task)
+        );
     }
 
     // 6. Delete task
     public void deleteTask(Integer id) {
+
         Task task = findTaskOrThrow(id);
         taskRepository.delete(task);
     }
 
-    // 7. Search tasks by status and/or user ID (filtering done in the database)
+    // 7. Search tasks by status and/or user ID
     @Transactional(readOnly = true)
-    public List<TaskResponse> searchTasks(TaskStatus status, Integer userId) {
+    public List<TaskResponse> searchTasks(
+            TaskStatus status,
+            Integer userId) {
+
         List<Task> result;
+
         if (userId != null) {
+
             ensureUserExists(userId);
+
             result = (status != null)
-                    ? taskRepository.findByUser_IdAndStatus(userId, status, BY_ID)
-                    : taskRepository.findByUser_Id(userId, BY_ID);
+                    ? taskRepository.findByUser_IdAndStatus(
+                    userId, status, BY_ID)
+                    : taskRepository.findByUser_Id(
+                    userId, BY_ID);
+
         } else if (status != null) {
-            result = taskRepository.findByStatus(status, BY_ID);
+
+            result = taskRepository.findByStatus(
+                    status, BY_ID);
+
         } else {
+
             result = taskRepository.findAll(BY_ID);
         }
-        return toResponses(result);
+
+        return taskMapper.toResponses(result);
     }
 
     // 8. Find task or throw exception
     private Task findTaskOrThrow(Integer id) {
+
         return taskRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Task", id)
+                );
     }
 
     // 9. Find user or throw exception
     private User findUserOrThrow(Integer userId) {
+
         return userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("User", userId)
+                );
     }
 
     // 10. Check whether user exists
     private void ensureUserExists(Integer userId) {
+
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User", userId);
         }
     }
-
-    // 11. Convert entities into response DTOs
-    private List<TaskResponse> toResponses(List<Task> tasks) {
-        return tasks.stream()
-                .map(TaskResponse::from)
-                .toList();
-    }
 }
-
