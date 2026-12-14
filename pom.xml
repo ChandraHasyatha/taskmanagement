@@ -98,7 +98,6 @@
 
                 <executions>
 
-                    <!-- Prepare JaCoCo agent -->
                     <execution>
                         <id>prepare-agent</id>
                         <goals>
@@ -106,16 +105,14 @@
                         </goals>
                     </execution>
 
-                    <!-- Generate coverage report -->
                     <execution>
                         <id>report</id>
-                        <phase>verify</phase>
+                        <phase>test</phase>
                         <goals>
                             <goal>report</goal>
                         </goals>
                     </execution>
 
-                    <!-- Enforce coverage requirements -->
                     <execution>
                         <id>check</id>
                         <phase>verify</phase>
@@ -151,22 +148,20 @@
                                 <exclude>com/growfin/taskmanager/dto/TaskStatusRequest.class</exclude>
                                 <exclude>com/growfin/taskmanager/dto/ErrorResponse.class</exclude>
                             </excludes>
-
                         </configuration>
                     </execution>
 
                 </executions>
             </plugin>
 
-            <!-- Maven Surefire test configuration -->
+            <!-- Configure Surefire test JVM -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
-
                 <configuration>
+                    <argLine>@{argLine} -Xms64m -Xmx384m -XX:MaxMetaspaceSize=192m -Xss512k -XX:CICompilerCount=1 -XX:TieredStopAtLevel=1</argLine>
                     <argLine>@{argLine} -Xms128m -Xmx768m -XX:MaxMetaspaceSize=256m -Xss512k -XX:CICompilerCount=2 -XX:ReservedCodeCacheSize=128m</argLine>
-
                     <forkCount>1</forkCount>
                     <reuseForks>true</reuseForks>
                 </configuration>

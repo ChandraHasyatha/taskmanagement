@@ -5,14 +5,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@SpringBootTest
 @ActiveProfiles("test")
 class TaskmanagerApplicationTests {
 
 	@Test
 	void contextLoads() {
-		assertNotNull(new TaskmanagerApplication());
+	}
+
+	@Test
+	void mainMethodShouldStartApplication() {
+		assertDoesNotThrow(() ->
+				TaskmanagerApplication.main(
+						new String[]{"--server.port=0"}
+				)
+		);
 	}
 }
