@@ -13,13 +13,13 @@ class TaskmanagerApplicationTests {
 	@Test
 	void contextLoads() {
 	}
-
 	@Test
 	void mainMethodShouldStartApplication() {
 		assertDoesNotThrow(() ->
 				TaskmanagerApplication.main(
-						new String[]{"--spring.profiles.active=test"}
+						new String[]{"--server.port=0"}
 				)
 		);
 	}
+
 }

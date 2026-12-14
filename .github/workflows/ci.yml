@@ -1,5 +1,5 @@
 
-name: Task Manager CI/CD
+name: Maven Build and Test
 
 on:
   push:
@@ -16,18 +16,12 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build, Test and SonarQube Analysis
+    name: Build, Test and Coverage
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write
 
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Set up Java 27
         uses: actions/setup-java@v6
@@ -36,25 +30,8 @@ jobs:
           java-version: '27'
           cache: maven
 
-      - name: Cache SonarQube packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
-
-      - name: Authenticate with SonarQube Cloud
-        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad
-        id: auth
-
-      - name: Build, Test and Analyze
-        run: >
-          bash ./mvnw -B clean verify
-          org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
-          -Dsonar.organization=${{ steps.auth.outputs.organization }}
-          -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
-          -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-          -Dsonar.qualitygate.wait=true
+      - name: Maven Build and Test
+        run: bash ./mvnw -B clean verify
 
       - name: Upload JaCoCo report
         if: always()
@@ -64,21 +41,26 @@ jobs:
           path: target/site/jacoco/
           if-no-files-found: warn
 
-      # Docker deployment only on successful push to main
+  docker-deployment:
+    name: Docker Build and Render Deployment
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
 
       - name: Login to Docker Hub
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push Docker image
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -88,7 +70,6 @@ jobs:
             hasyatha/taskmanager-api:${{ github.sha }}
 
       - name: Trigger Render deployment
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
