@@ -98,6 +98,7 @@
 
                 <executions>
 
+                    <!-- Prepare coverage agent -->
                     <execution>
                         <id>prepare-agent</id>
                         <goals>
@@ -105,6 +106,7 @@
                         </goals>
                     </execution>
 
+                    <!-- Generate HTML report at test phase -->
                     <execution>
                         <id>report</id>
                         <phase>test</phase>
@@ -113,6 +115,7 @@
                         </goals>
                     </execution>
 
+                    <!-- Enforce coverage at verify phase -->
                     <execution>
                         <id>check</id>
                         <phase>verify</phase>
@@ -161,7 +164,7 @@
                 <version>3.6.1</version>
                 <configuration>
                     <argLine>@{argLine} -Xms64m -Xmx384m -XX:MaxMetaspaceSize=192m -Xss512k -XX:CICompilerCount=1 -XX:TieredStopAtLevel=1</argLine>
-                    <argLine>@{argLine} -Xms128m -Xmx768m -XX:MaxMetaspaceSize=256m -Xss512k -XX:CICompilerCount=2 -XX:ReservedCodeCacheSize=128m</argLine>
+                    <argLine>@{argLine} -Xms128m -Xmx768m -XX:MaxMetaspaceSize=256m -Xss512k -XX:ReservedCodeCacheSize=128m</argLine>
                     <forkCount>1</forkCount>
                     <reuseForks>true</reuseForks>
                 </configuration>
