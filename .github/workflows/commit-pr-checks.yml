@@ -1,0 +1,73 @@
+
+name: Commit and PR Validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-validation:
+    name: Validate Commit Messages
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|test|chore|build|ci|perf|revert)(\([a-z0-9._-]+\))?: .+'
+
+          commits=$(git log --format=%s "$BASE_SHA..$HEAD_SHA")
+
+          if [ -z "$commits" ]; then
+            echo "No commits found to validate."
+            exit 1
+          fi
+
+          failed=0
+
+          while IFS= read -r message; do
+            if [[ ! "$message" =~ $pattern ]]; then
+              echo "Invalid commit message: $message"
+              failed=1
+            else
+              echo "Valid commit: $message"
+            fi
+          done <<< "$commits"
+
+          if [ "$failed" -ne 0 ]; then
+            echo "Commit validation failed."
+            exit 1
+          fi
+
+          echo "All commit messages are valid."
+
+  pr-title-validation:
+    name: Validate PR Title
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|test|chore|build|ci|perf|revert)(\([a-z0-9._-]+\))?: .+'
+
+          if [[ "$PR_TITLE" =~ $pattern ]]; then
+            echo "Valid PR title: $PR_TITLE"
+          else
+            echo "Invalid PR title: $PR_TITLE"
+            echo "Expected format: type(scope): message"
+            exit 1
+          fi

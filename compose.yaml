@@ -1,0 +1,34 @@
+services:
+  taskmanager-api:
+    image: hasyatha/taskmanager-api:optimized
+    container_name: taskmanager-compose
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/taskmanager_demo
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_TEST_ROOT_PASSWORD}
+    ports:
+      - "8081:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    container_name: taskmanager-compose-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_TEST_ROOT_PASSWORD}
+      MYSQL_DATABASE: taskmanager_demo
+    ports:
+      - "3308:3306"
+    volumes:
+      - taskmanager-compose-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_TEST_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  taskmanager-compose-mysql-data:
