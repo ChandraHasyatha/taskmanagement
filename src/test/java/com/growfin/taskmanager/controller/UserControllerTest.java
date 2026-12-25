@@ -6,6 +6,10 @@ import com.growfin.taskmanager.dto.UserResponse;
 import com.growfin.taskmanager.exception.GlobalExceptionHandler;
 import com.growfin.taskmanager.exception.ResourceNotFoundException;
 import com.growfin.taskmanager.service.UserService;
+import com.growfin.taskmanager.security.JwtService;
+import com.growfin.taskmanager.security.AuthenticatedUser;
+import com.growfin.taskmanager.security.TokenBucketRateLimiter;
+import com.growfin.taskmanager.security.RateLimitDecision;
 
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +18,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.util.List;
 
@@ -29,10 +36,29 @@ class UserControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private TokenBucketRateLimiter limiter;
+
+    @BeforeEach
+    void configureAuthenticatedRequests() {
+        when(jwtService.validate("test-token")).thenReturn(new AuthenticatedUser(1, false));
+        when(limiter.consume(anyString())).thenReturn(new RateLimitDecision(true, 120, 119, 0));
+        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .addFilters(new com.growfin.taskmanager.security.JwtAuthenticationFilter(jwtService, limiter))
+                .defaultRequest(get("/").header("Authorization", "Bearer test-token"))
+                .build();
+    }
 
     @Test
     void shouldCreateUser() throws Exception {
@@ -58,6 +84,8 @@ class UserControllerTest {
 
     @Test
     void shouldGetAllUsers() throws Exception {
+        when(userService.getUserById(1)).thenReturn(
+                new UserResponse(1, "Arun", "arun@example.com", null, null));
         when(userService.getAllUsers()).thenReturn(
                 List.of(
                         new UserResponse(

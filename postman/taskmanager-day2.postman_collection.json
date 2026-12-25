@@ -1,0 +1,155 @@
+{
+  "info": {
+    "name": "Task Manager - System Design Day 2",
+    "description": "Auth, ownership, idempotency, cursor paging, mock email, outbox administration and rate limit checks. Configure the collection variables first. Register each demo email once, then use Login requests on later runs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "userEmailA", "value": "day2-a@example.com" },
+    { "key": "userPasswordA", "value": "replace-with-user-a-password" },
+    { "key": "userEmailB", "value": "day2-b@example.com" },
+    { "key": "userPasswordB", "value": "replace-with-user-b-password" },
+    { "key": "adminEmail", "value": "day2-admin@example.com" },
+    { "key": "adminPassword", "value": "replace-with-admin-password" },
+    { "key": "userIdA", "value": "" },
+    { "key": "userIdB", "value": "" },
+    { "key": "adminUserId", "value": "" },
+    { "key": "tokenA", "value": "" },
+    { "key": "tokenB", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "taskId", "value": "" },
+    { "key": "taskIdB", "value": "" },
+    { "key": "deadJobId", "value": "" },
+    { "key": "idempotencyKey", "value": "" },
+    { "key": "expiredToken", "value": "" },
+    { "key": "wrongIssuerToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Users and JWT",
+      "item": [
+        {
+          "name": "Register User A (run once)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo User A\",\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"{{userPasswordA}}\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('registered with a bearer token', () => pm.response.to.have.status(201));", "const data = pm.response.json(); pm.collectionVariables.set('userIdA', data.userId); pm.collectionVariables.set('tokenA', data.accessToken);"] } }]
+        },
+        {
+          "name": "Login User A",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"{{userPasswordA}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('login returns fresh JWT', () => pm.response.to.have.status(200));", "const data = pm.response.json(); pm.collectionVariables.set('userIdA', data.userId); pm.collectionVariables.set('tokenA', data.accessToken);"] } }]
+        },
+        {
+          "name": "Register User B (run once)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo User B\",\n  \"email\": \"{{userEmailB}}\",\n  \"password\": \"{{userPasswordB}}\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('registered User B', () => pm.response.to.have.status(201));", "const data = pm.response.json(); pm.collectionVariables.set('userIdB', data.userId); pm.collectionVariables.set('tokenB', data.accessToken);"] } }]
+        },
+        {
+          "name": "Login User B",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{userEmailB}}\",\n  \"password\": \"{{userPasswordB}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('login User B', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('tokenB', pm.response.json().accessToken);"] } }]
+        },
+        {
+          "name": "Register administrator (run once; set ADMIN_USER_IDS then restart)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Admin\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('admin account registered', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('adminUserId', pm.response.json().userId);"] } }]
+        },
+        {
+          "name": "Login administrator",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('admin login', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('adminToken', pm.response.json().accessToken);"] } }]
+        }
+      ]
+    },
+    {
+      "name": "2. Tasks, ownership, idempotency and cursor",
+      "item": [
+        {
+          "name": "Create task for User A",
+          "event": [{ "listen": "prerequest", "script": { "exec": ["if (!pm.collectionVariables.get('idempotencyKey')) pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"] } }, { "listen": "test", "script": { "exec": ["pm.test('task created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('taskId', pm.response.json().id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Prepare system design review\",\n  \"description\": \"Day 2 demo task\",\n  \"status\": \"TODO\",\n  \"userId\": {{userIdA}}\n}" }, "url": "{{baseUrl}}/api/tasks" }
+        },
+        {
+          "name": "Create task for User B",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }, { "key": "Idempotency-Key", "value": "{{$guid}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"User B demo task\",\n  \"description\": \"Ownership isolation check\",\n  \"status\": \"TODO\",\n  \"userId\": {{userIdB}}\n}" }, "url": "{{baseUrl}}/api/tasks" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('User B task created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('taskIdB', pm.response.json().id);"] } }]
+        },
+        {
+          "name": "Repeat same create (same task ID)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('same response task ID', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('taskId'))); });"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Prepare system design review\",\n  \"description\": \"Day 2 demo task\",\n  \"status\": \"TODO\",\n  \"userId\": {{userIdA}}\n}" }, "url": "{{baseUrl}}/api/tasks" }
+        },
+        {
+          "name": "Reuse key with different body (422)",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Different body\",\n  \"description\": \"Must be rejected\",\n  \"status\": \"TODO\",\n  \"userId\": {{userIdA}}\n}" }, "url": "{{baseUrl}}/api/tasks" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('different body rejected', () => pm.response.to.have.status(422));"] } }]
+        },
+        {
+          "name": "Get task by ID",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }], "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('owner can read task', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "User B cannot read User A task (404)",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }], "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('cross-user task hidden', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Cursor page tasks for User A",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }], "url": "{{baseUrl}}/api/tasks?limit=10" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('cursor response shape', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().items).to.be.an('array'); });"] } }]
+        },
+        {
+          "name": "Status-filtered cursor page",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }], "url": "{{baseUrl}}/api/tasks?status=TODO&limit=20" }
+        },
+        {
+          "name": "Update task status",
+          "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"status\":\"IN_PROGRESS\"}" }, "url": "{{baseUrl}}/api/tasks/{{taskId}}/status" }
+        },
+        {
+          "name": "Delete task",
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }], "url": "{{baseUrl}}/api/tasks/{{taskId}}" }
+        }
+      ]
+    },
+    {
+      "name": "3. Fake email and admin jobs",
+      "item": [
+        {
+          "name": "Call fake email provider without JWT",
+          "request": { "method": "POST", "header": [{ "key": "Idempotency-Key", "value": "postman-email-demo-1" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"to\":\"{{userEmailA}}\",\"subject\":\"Demo\",\"body\":\"Provider test\"}" }, "url": "{{baseUrl}}/mock/email" }
+        },
+        {
+          "name": "List DEAD jobs as admin",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/jobs?status=DEAD" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('admin can list dead jobs', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "Manually retry DEAD job",
+          "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/jobs/{{deadJobId}}/retry" }
+        }
+      ]
+    },
+    {
+      "name": "4. Token rejection and throttling",
+      "item": [
+        {
+          "name": "Expired JWT returns 401",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{expiredToken}}" }], "url": "{{baseUrl}}/api/tasks/1" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('expired token rejected', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "Wrong-issuer JWT returns 401",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{wrongIssuerToken}}" }], "url": "{{baseUrl}}/api/tasks/1" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('wrong issuer rejected', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "Missing token returns 401",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/tasks/1" },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('missing token rejected', () => pm.response.to.have.status(401));"] } }]
+        }
+      ]
+    }
+  ]
+}

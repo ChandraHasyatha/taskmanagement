@@ -57,6 +57,28 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void shouldReturn401_forInvalidLoginCredentials() {
+        ResponseEntity<ErrorResponse> response = handler.handleInvalidCredentials(
+                new com.growfin.taskmanager.service.AuthService.InvalidCredentialsException(), request);
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("Invalid email or password", response.getBody().message());
+    }
+
+    @Test
+    void shouldReturn422_forIdempotencyPayloadMismatch() {
+        ResponseEntity<ErrorResponse> response = handler.handleIdempotencyMismatch(
+                new IdempotencyPayloadMismatchException(), request);
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, response.getStatusCode());
+        assertTrue(response.getBody().message().contains("different request body"));
+    }
+
+    @Test
+    void shouldReturn403_forNonAdministrator() {
+        ResponseEntity<ErrorResponse> response = handler.handleForbidden(new ForbiddenAccessException(), request);
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
     void shouldReturn409_whenDuplicateResourceOccurs() {
 
         DuplicateResourceException exception =
