@@ -10,14 +10,14 @@ on:
       - main
       - "feature/**"
 
-permissions:
-  contents: read
-  id-token: write
-
 jobs:
   build-and-test:
     name: Maven Build and Test
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout repository
@@ -31,6 +31,7 @@ jobs:
           distribution: zulu
           java-version: '27'
           cache: maven
+
       - name: Cache SonarCloud packages
         uses: actions/cache@v4
         with:
